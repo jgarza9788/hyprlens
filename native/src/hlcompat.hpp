@@ -144,7 +144,7 @@ namespace hlc {
 
     inline bool pinned(const PHLWINDOW& w) {
 #if HLC_57
-        return w->m_state & Desktop::View::WINDOW_STATE_PINNED;
+        return static_cast<bool>(w->m_state & Desktop::View::WINDOW_STATE_PINNED);
 #else
         return w->m_pinned;
 #endif
@@ -174,11 +174,13 @@ namespace hlc {
 #endif
     }
 
-    inline const auto& decorations(const PHLWINDOW& w) {
+    // decltype(auto): on 0.57 presentation().decorations() returns a span by
+    // value, so it must not be bound to a returned reference (dangling).
+    inline decltype(auto) decorations(const PHLWINDOW& w) {
 #if HLC_57
         return w->presentation().decorations();
 #else
-        return w->m_windowDecorations;
+        return (w->m_windowDecorations); // parenthesised: keep it a reference
 #endif
     }
 
