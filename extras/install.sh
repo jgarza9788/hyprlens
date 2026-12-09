@@ -34,51 +34,18 @@ mkdir -p ~/.local/share/applications
 cp "$here/jgarza-hyprlens.desktop" ~/.local/share/applications/
 update-desktop-database ~/.local/share/applications 2>/dev/null || true
 
-# 4. Omarchy menu entries: merge one line each into the user extension file.
+# 4. Omarchy menu entries: extras/menu_edit.py adds them between marker comments in the
+# user extension file. It parses the JSONC (comments and strings aware), backs the file up,
+# writes atomically, and leaves it alone if it isn't valid or the edit would break it.
 menu=~/.config/omarchy/extensions/omarchy-menu.jsonc
 mkdir -p "$(dirname "$menu")"
 [[ -f $menu ]] || printf '{\n}\n' > "$menu"
-
-# add_menu_entry KEY LINE: insert LINE before the file's closing brace unless KEY is there.
-add_menu_entry() {
-  if grep -q "\"$1\"" "$menu"; then
-    echo "menu entry $1 already present"
-    return
-  fi
-  # Rewrites the symlink's target (dotfiles) in place of the link, via a temp file
-  # beside it that carries the original's permissions.
-  python3 - "$menu" "$2" <<'PY'
-import os, sys, tempfile
-
-path = os.path.realpath(sys.argv[1])
-entry = sys.argv[2]
-text = open(path).read()
-end = text.rindex("}")
-head, tail = text[:end], text[end:]
-# The last real line before the brace gets a comma unless it opens the object
-# or already has one. Blank lines and // comments don't count.
-lines = head.split("\n")
-for i in range(len(lines) - 1, -1, -1):
-    s = lines[i].strip()
-    if s and not s.startswith("//"):
-        if not s.endswith(("{", ",")):
-            lines[i] = lines[i].rstrip() + ","
-        break
-head = "\n".join(lines).rstrip(" \t")
-if not head.endswith("\n"):
-    head += "\n"
-mode = os.stat(path).st_mode & 0o7777
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".hyprlens-")
-os.fchmod(fd, mode)
-with os.fdopen(fd, "w") as f:
-    f.write(head + entry + "\n" + tail)
-os.replace(tmp, path)
-PY
-  echo "added $1 to the Omarchy menu"
-}
-
-add_menu_entry hyprlens '  "hyprlens": {"icon":"󰍉","label":"Hyprlens","aliases":["hyprlens","lens","magnifier","magnify","zoom"],"description":"Magnifying lens centered on the pointer","action":"hyprctl hyprlens toggle"}'
-add_menu_entry hyprlens-settings '  "hyprlens-settings": {"icon":"󰒓","label":"Hyprlens Settings","aliases":["hyprlens-settings","lens settings","magnifier settings"],"description":"Adjust the lens and set up its key bindings","action":"omarchy-shell hyprlens settings"}'
+case $(python3 "$here/menu_edit.py" install "$menu") in
+  changed)        echo "added Hyprlens to the Omarchy menu" ;;
+  unchanged)      echo "menu entries already present" ;;
+  invalid)        echo "hyprlens: $menu isn't valid JSONC; left it alone. Add the menu rows by hand (see the README)." >&2 ;;
+  invalid-result) echo "hyprlens: editing $menu would break it; left it alone. Add the menu rows by hand (see the README)." >&2 ;;
+esac
 
 omarchy menu refresh >/dev/null 2>&1 || true
 

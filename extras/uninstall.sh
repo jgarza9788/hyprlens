@@ -18,22 +18,11 @@ update-desktop-database ~/.local/share/applications 2>/dev/null || true
 
 menu=~/.config/omarchy/extensions/omarchy-menu.jsonc
 if [[ -f $menu ]] && grep -q '"hyprlens' "$menu"; then
-  python3 - "$menu" <<'PY'
-import os, re, sys, tempfile
-
-path = os.path.realpath(sys.argv[1])
-text = open(path).read()
-# Drop the two menu lines, then a trailing comma left on the new last entry.
-text = re.sub(r'^  "hyprlens(-settings)?":.*\n', "", text, flags=re.M)
-text = re.sub(r",(\s*(?://[^\n]*\n\s*)*)\}", r"\1}", text)
-mode = os.stat(path).st_mode & 0o7777
-fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".hyprlens-")
-os.fchmod(fd, mode)
-with os.fdopen(fd, "w") as f:
-    f.write(text)
-os.replace(tmp, path)
-PY
-  echo "removed the Hyprlens rows from the Omarchy menu"
+  case $(python3 "$here/menu_edit.py" uninstall "$menu") in
+    changed)        echo "removed the Hyprlens rows from the Omarchy menu" ;;
+    invalid)        echo "hyprlens: $menu isn't valid JSONC; left it alone. Remove the \"hyprlens\" rows by hand." >&2 ;;
+    invalid-result) echo "hyprlens: editing $menu would break it; left it alone. Remove the \"hyprlens\" rows by hand." >&2 ;;
+  esac
 fi
 omarchy menu refresh >/dev/null 2>&1 || true
 omarchy plugin disable jgarza.hyprlens >/dev/null 2>&1 || true
